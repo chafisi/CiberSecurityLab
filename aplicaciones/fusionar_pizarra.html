@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fusionador de Pizarra JSON</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --success: #059669;
+      --success-hover: #047857;
+      --amber: #d97706;
+      --red: #dc2626;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 20px 24px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.35rem;
+    }
+    p.subtitle {
+      margin: 0;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+      margin-top: 16px;
+    }
+    .drop-box {
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      background: #f8fafc;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .drop-box.loaded {
+      border-color: var(--success);
+      background: #ecfdf5;
+    }
+    .drop-box label {
+      display: block;
+      font-weight: 700;
+      font-size: 0.9rem;
+      margin-bottom: 8px;
+    }
+    .drop-box input[type="file"] {
+      width: 100%;
+      font-size: 0.85rem;
+    }
+    .file-meta {
+      margin-top: 8px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .options-row {
+      margin-top: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .checkbox-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.88rem;
+      cursor: pointer;
+      user-select: none;
+    }
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, opacity 0.15s;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-success:hover:not(:disabled) { background: var(--success-hover); }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .stat-box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 12px;
+      text-align: center;
+    }
+    .stat-num {
+      font-size: 1.5rem;
+      font-weight: 800;
+      color: var(--primary);
+    }
+    .stat-num.green { color: var(--success); }
+    .stat-num.amber { color: var(--amber); }
+    .stat-lbl {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .log-section h3 {
+      margin: 14px 0 8px;
+      font-size: 0.95rem;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+    }
+    th, td {
+      border: 1px solid #e2e8f0;
+      padding: 7px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: #1e293b;
+      color: #fff;
+      font-weight: 600;
+    }
+    tr:nth-child(even) td { background: #f8fafc; }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .b-op1 { background: #dbeafe; color: #1e40af; }
+    .b-op2 { background: #d1fae5; color: #065f46; }
+    .b-fix { background: #fef3c7; color: #92400e; }
+    .b-dup { background: #ede9fe; color: #5b21b6; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>Fusionador de Pizarra de Trabajo (.JSON)</h1>
+      <p class="subtitle">
+        Combina dos exportaciones JSON sin perder tareas: prioriza versiones <strong>Exportadas</strong> o más completas, elimina duplicados y corrige erratas de año en fechas.
+      </p>
+
+      <div class="grid-2">
+        <div id="box1" class="drop-box">
+          <label for="file1">1. Archivo JSON (Opción 1)</label>
+          <input type="file" id="file1" accept=".json,application/json" />
+          <div id="meta1" class="file-meta">Ningún archivo seleccionado</div>
+        </div>
+        <div id="box2" class="drop-box">
+          <label for="file2">2. Archivo JSON (Opción 2)</label>
+          <input type="file" id="file2" accept=".json,application/json" />
+          <div id="meta2" class="file-meta">Ningún archivo seleccionado</div>
+        </div>
+      </div>
+
+      <div class="options-row">
+        <label class="checkbox-label">
+          <input type="checkbox" id="chkFixDates" checked />
+          <span>Corregir erratas de año en fechas (ej. <code>12026</code>, <code>20226</code>, <code>0026</code> &rarr; <code>2026</code>)</span>
+        </label>
+
+        <div class="btn-group">
+          <button type="button" id="btnMerge" class="btn-primary" disabled>Analizar y Fusionar</button>
+          <button type="button" id="btnDownload" class="btn-success" disabled>Descargar JSON Fusionado</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="resultCard" class="card hidden">
+      <div class="stats" id="statsGrid"></div>
+      <div id="logContainer" class="log-section"></div>
+    </div>
+  </div>
+
+  <script>
+    let data1 = null;
+    let data2 = null;
+    let mergedOutput = null;
+
+    const file1Input = document.getElementById('file1');
+    const file2Input = document.getElementById('file2');
+    const btnMerge = document.getElementById('btnMerge');
+    const btnDownload = document.getElementById('btnDownload');
+
+    function stripHtml(htmlStr) {
+      if (!htmlStr) return '';
+      const div = document.createElement('div');
+      div.innerHTML = htmlStr;
+      return (div.textContent || div.innerText || '').replace(/\s+/g, ' ').trim();
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function getTaskTimestamp(id) {
+      const parts = String(id || '').split('_');
+      const num = Number(parts[1]);
+      return Number.isFinite(num) ? num : 0;
+    }
+
+    function metaScore(task) {
+      let score = 0;
+      if (task.endDate) score++;
+      if (task.origin) score++;
+      if (task.team) score++;
+      if (task.completedDate) score++;
+      return score;
+    }
+
+    function fixMalformedDate(val) {
+      if (!val || typeof val !== 'string') return { value: val, changed: false };
+      const m = val.trim().match(/^(\d+)-(\d{2})-(\d{2})$/);
+      if (!m) return { value: val, changed: false };
+      const yearStr = m[1];
+      const yearNum = parseInt(yearStr, 10);
+      if (yearStr.length !== 4 || yearNum < 2000 || yearNum > 2100) {
+        const lastTwo = yearStr.slice(-2).padStart(2, '0');
+        const fixed = `20${lastTwo}-${m[2]}-${m[3]}`;
+        return { value: fixed, changed: true };
+      }
+      return { value: val, changed: false };
+    }
+
+    async function loadJsonFile(inputEl, boxId, metaId, slot) {
+      const file = inputEl.files[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        if (!parsed || !Array.isArray(parsed.tasks)) {
+          throw new Error('El archivo no contiene un listado válido de tareas ("tasks").');
+        }
+        if (slot === 1) data1 = parsed;
+        else data2 = parsed;
+
+        document.getElementById(boxId).classList.add('loaded');
+        document.getElementById(metaId).textContent =
+          `${file.name} · ${parsed.tasks.length} tareas`;
+        btnMerge.disabled = !(data1 && data2);
+        btnDownload.disabled = true;
+      } catch (err) {
+        alert('Error leyendo JSON: ' + err.message);
+      }
+    }
+
+    file1Input.addEventListener('change', () => loadJsonFile(file1Input, 'box1', 'meta1', 1));
+    file2Input.addEventListener('change', () => loadJsonFile(file2Input, 'box2', 'meta2', 2));
+
+    function pickBestVersion(a, b) {
+      const expA = a.exported === true;
+      const expB = b.exported === true;
+
+      // 1. Prioridad a la versión marcada como exportada
+      if (expA && !expB) {
+        return { task: structuredClone(a), source: 'Opción 1', reason: 'Exportada solo en Opción 1' };
+      }
+      if (expB && !expA) {
+        return { task: structuredClone(b), source: 'Opción 2', reason: 'Exportada solo en Opción 2' };
+      }
+
+      // 2. Si ambas están exportadas, prevalece la exportación más reciente
+      if (expA && expB) {
+        const tsA = a.exportedAt || '';
+        const tsB = b.exportedAt || '';
+        const winB = tsB >= tsA;
+        const winner = structuredClone(winB ? b : a);
+        const loser = winB ? a : b;
+        let reason = `Exportada más reciente (${(winner.exportedAt || '').slice(0, 10)})`;
+
+        // Si la otra versión conservaba notas añadidas al final del mismo texto, no las perdemos
+        const wHtml = (winner.detailsHtml || '').trim();
+        const lHtml = (loser.detailsHtml || '').trim();
+        if (wHtml && lHtml.startsWith(wHtml) && lHtml.length > wHtml.length) {
+          winner.detailsHtml = loser.detailsHtml;
+          reason += ' + nota adicional conservada';
+        }
+        return { task: winner, source: winB ? 'Opción 2' : 'Opción 1', reason };
+      }
+
+      // 3. Si ninguna está exportada: texto más completo -> más metadatos -> fecha fin posterior -> HTML más limpio
+      const textA = stripHtml(a.detailsHtml);
+      const textB = stripHtml(b.detailsHtml);
+      if (textA.length !== textB.length) {
+        const winB = textB.length > textA.length;
+        return {
+          task: structuredClone(winB ? b : a),
+          source: winB ? 'Opción 2' : 'Opción 1',
+          reason: 'Descripción más completa'
+        };
+      }
+
+      const scoreA = metaScore(a);
+      const scoreB = metaScore(b);
+      if (scoreA !== scoreB) {
+        const winB = scoreB > scoreA;
+        return {
+          task: structuredClone(winB ? b : a),
+          source: winB ? 'Opción 2' : 'Opción 1',
+          reason: 'Más campos completos (equipo/origen/fecha)'
+        };
+      }
+
+      if ((b.endDate || '') !== (a.endDate || '')) {
+        const winB = (b.endDate || '') > (a.endDate || '');
+        return {
+          task: structuredClone(winB ? b : a),
+          source: winB ? 'Opción 2' : 'Opción 1',
+          reason: `Fecha fin actualizada (${winB ? b.endDate : a.endDate})`
+        };
+      }
+
+      const htmlLenA = (a.detailsHtml || '').length;
+      const htmlLenB = (b.detailsHtml || '').length;
+      if (htmlLenA !== htmlLenB) {
+        const winB = htmlLenB < htmlLenA;
+        return {
+          task: structuredClone(winB ? b : a),
+          source: winB ? 'Opción 2' : 'Opción 1',
+          reason: 'Mismo texto (HTML más limpio)'
+        };
+      }
+
+      return { task: structuredClone(a), source: 'Opción 1', reason: 'Contenido equivalente' };
+    }
+
+    btnMerge.addEventListener('click', () => {
+      if (!data1 || !data2) return;
+
+      const fixDates = document.getElementById('chkFixDates').checked;
+      const t1 = data1.tasks;
+      const t2 = data2.tasks;
+
+      const map1 = new Map(t1.map(t => [t.id, t]));
+      const map2 = new Map(t2.map(t => [t.id, t]));
+
+      const mergedMap = new Map();
+      const diffLogs = [];
+      const dedupLogs = [];
+      const only1Logs = [];
+      const only2Logs = [];
+      const dateFixLogs = [];
+
+      let identicalCount = 0;
+
+      // A. Recorrer tareas de Opción 1 (comunes y exclusivas de Opción 1)
+      for (const a of t1) {
+        if (map2.has(a.id)) {
+          const b = map2.get(a.id);
+          if (JSON.stringify(a) === JSON.stringify(b)) {
+            mergedMap.set(a.id, structuredClone(a));
+            identicalCount++;
+          } else {
+            const res = pickBestVersion(a, b);
+            mergedMap.set(a.id, res.task);
+            diffLogs.push({ shortDesc: res.task.shortDesc, source: res.source, reason: res.reason });
+          }
+        } else {
+          mergedMap.set(a.id, structuredClone(a));
+        }
+      }
+
+      // B. Detectar duplicados con distinto ID entre exclusivas de Op1 y exclusivas de Op2
+      const only1Ids = t1.filter(t => !map2.has(t.id)).map(t => t.id);
+      const only1ByKey = new Map();
+      for (const tid of only1Ids) {
+        const task = mergedMap.get(tid);
+        const key = `${(task.shortDesc || '').trim().toLowerCase()}||${task.startDate || ''}`;
+        only1ByKey.set(key, tid);
+      }
+
+      const matchedOnly1Ids = new Set();
+      const addedFromOp2Ids = [];
+
+      for (const b of t2) {
+        if (map1.has(b.id)) continue;
+
+        const key = `${(b.shortDesc || '').trim().toLowerCase()}||${b.startDate || ''}`;
+        if (only1ByKey.has(key)) {
+          const op1Id = only1ByKey.get(key);
+          const a = mergedMap.get(op1Id);
+          const res = pickBestVersion(a, b);
+          res.task.id = op1Id; // conservar ID estable
+          mergedMap.set(op1Id, res.task);
+          matchedOnly1Ids.add(op1Id);
+          dedupLogs.push({ shortDesc: res.task.shortDesc, source: res.source, reason: res.reason });
+        } else {
+          mergedMap.set(b.id, structuredClone(b));
+          addedFromOp2Ids.push(b.id);
+          only2Logs.push(b);
+        }
+      }
+
+      for (const tid of only1Ids) {
+        if (!matchedOnly1Ids.has(tid)) {
+          only1Logs.push(mergedMap.get(tid));
+        }
+      }
+
+      // C. Corregir fechas con año erróneo si la opción está marcada
+      if (fixDates) {
+        for (const task of mergedMap.values()) {
+          for (const field of ['startDate', 'endDate', 'requestDate', 'completedDate']) {
+            const check = fixMalformedDate(task[field]);
+            if (check.changed) {
+              dateFixLogs.push({
+                shortDesc: task.shortDesc,
+                field,
+                oldVal: task[field],
+                newVal: check.value
+              });
+              task[field] = check.value;
+            }
+          }
+        }
+      }
+
+      // D. Ordenar: pendientes/en curso arriba (insertando las de Op2 en su posición cronológica) y finalizadas al final
+      const orderedNonFin = t1.filter(t => t.status !== 'finalizado').map(t => t.id);
+      const orderedFin = t1.filter(t => t.status === 'finalizado').map(t => t.id);
+
+      const sortedNewOp2 = [...addedFromOp2Ids].sort((idA, idB) => getTaskTimestamp(idB) - getTaskTimestamp(idA));
+      for (const newId of sortedNewOp2) {
+        const task = mergedMap.get(newId);
+        if (task.status === 'finalizado') {
+          orderedFin.push(newId);
+          continue;
+        }
+        const newTs = getTaskTimestamp(newId);
+        const idx = orderedNonFin.findIndex(existingId => getTaskTimestamp(existingId) < newTs);
+        if (idx === -1) orderedNonFin.push(newId);
+        else orderedNonFin.splice(idx, 0, newId);
+      }
+
+      const finalTasks = [...orderedNonFin, ...orderedFin].map(id => mergedMap.get(id));
+
+      mergedOutput = {
+        app: data1.app || data2.app || 'PDF Tools Workboard',
+        exportedAt: new Date().toISOString(),
+        scope: data1.scope || data2.scope || 'week',
+        tasks: finalTasks
+      };
+
+      // E. Pintar resumen en pantalla
+      const exportedCount = finalTasks.filter(t => t.exported === true).length;
+      document.getElementById('statsGrid').innerHTML = `
+        <div class="stat-box"><div class="stat-num green">${finalTasks.length}</div><div class="stat-lbl">Total Fusionadas</div></div>
+        <div class="stat-box"><div class="stat-num">${identicalCount}</div><div class="stat-lbl">Idénticas</div></div>
+        <div class="stat-box"><div class="stat-num amber">${diffLogs.length}</div><div class="stat-lbl">Conflictos Resueltos</div></div>
+        <div class="stat-box"><div class="stat-num">${dedupLogs.length}</div><div class="stat-lbl">Duplicadas Unificadas</div></div>
+        <div class="stat-box"><div class="stat-num">${only1Logs.length + only2Logs.length}</div><div class="stat-lbl">Exclusivas Recuperadas</div></div>
+        <div class="stat-box"><div class="stat-num green">${exportedCount}</div><div class="stat-lbl">Marcadas Exportadas</div></div>
+      `;
+
+      let html = '';
+
+      if (dateFixLogs.length > 0) {
+        html += `<h3>Fechas corregidas (${dateFixLogs.length})</h3>
+          <table><thead><tr><th>Tarea</th><th>Campo</th><th>Antes &rarr; Después</th></tr></thead><tbody>
+          ${dateFixLogs.map(d => `
+            <tr>
+              <td>${escapeHtml(d.shortDesc)}</td>
+              <td><code>${d.field}</code></td>
+              <td><span class="badge b-fix">${escapeHtml(d.oldVal)} &rarr; ${escapeHtml(d.newVal)}</span></td>
+            </tr>`).join('')}
+          </tbody></table>`;
+      }
+
+      if (diffLogs.length > 0) {
+        html += `<h3>Tareas comunes con diferencias resueltas (${diffLogs.length})</h3>
+          <table><thead><tr><th>Tarea</th><th>Elegida</th><th>Criterio</th></tr></thead><tbody>
+          ${diffLogs.map(d => `
+            <tr>
+              <td>${escapeHtml(d.shortDesc)}</td>
+              <td><span class="badge ${d.source === 'Opción 1' ? 'b-op1' : 'b-op2'}">${d.source}</span></td>
+              <td>${escapeHtml(d.reason)}</td>
+            </tr>`).join('')}
+          </tbody></table>`;
+      }
+
+      if (dedupLogs.length > 0) {
+        html += `<h3>Duplicadas con distinto ID unificadas (${dedupLogs.length})</h3>
+          <table><thead><tr><th>Tarea</th><th>Elegida</th><th>Criterio</th></tr></thead><tbody>
+          ${dedupLogs.map(d => `
+            <tr>
+              <td>${escapeHtml(d.shortDesc)}</td>
+              <td><span class="badge b-dup">${d.source}</span></td>
+              <td>${escapeHtml(d.reason)}</td>
+            </tr>`).join('')}
+          </tbody></table>`;
+      }
+
+      html += `<h3>Tareas exclusivas recuperadas (${only1Logs.length} de Opción 1 · ${only2Logs.length} de Opción 2)</h3>
+        <table><thead><tr><th>Origen</th><th>Inicio</th><th>Tarea</th><th>Exportada</th></tr></thead><tbody>
+        ${only1Logs.map(t => `
+          <tr>
+            <td><span class="badge b-op1">Opción 1</span></td>
+            <td>${escapeHtml(t.startDate)}</td>
+            <td>${escapeHtml(t.shortDesc)}</td>
+            <td>${t.exported ? 'Sí' : 'No'}</td>
+          </tr>`).join('')}
+        ${only2Logs.map(t => `
+          <tr>
+            <td><span class="badge b-op2">Opción 2</span></td>
+            <td>${escapeHtml(t.startDate)}</td>
+            <td>${escapeHtml(t.shortDesc)}</td>
+            <td>${t.exported ? 'Sí' : 'No'}</td>
+          </tr>`).join('')}
+        </tbody></table>`;
+
+      document.getElementById('logContainer').innerHTML = html;
+      document.getElementById('resultCard').classList.remove('hidden');
+      btnDownload.disabled = false;
+    });
+
+    btnDownload.addEventListener('click', () => {
+      if (!mergedOutput) return;
+      const today = new Date().toISOString().slice(0, 10);
+      const filename = `pizarra_semanal_${today}_fusionada_corregida.json`;
+      const blob = new Blob([JSON.stringify(mergedOutput, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+  </script>
+</body>
+</html>
